@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
+const { uploadBufferToCloudinary } = require('./config/cloudinary');
 
 const db = require('./config/db');
 const redis = require('./config/redis');
@@ -511,7 +512,11 @@ app.post(
           .json({ error: 'Post content cannot exceed 500 characters' });
       }
 
-      const imageUrl = req.file ? `/uploads/${req.file.filename}` : null;
+      let imageUrl = null;
+if (req.file) {
+  const result = await uploadBufferToCloudinary(req.file.buffer);
+  imageUrl = result.secure_url;
+}
 
       const { rows } = await db.query(
         `WITH inserted AS (
