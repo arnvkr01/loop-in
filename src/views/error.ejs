@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= status %> - loop'in</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <%- include('partials/navbar') %>
+  <main class="container" style="max-width:460px; margin-top:4rem; text-align:center;">
+    <div class="card">
+      <h1 style="margin:0; color:var(--primary);"><%= status %></h1>
+      <p class="subtitle" style="margin:0.5rem 0 1.25rem;"><%= message %></p>
+      <a href="/feed" class="btn">Back to Feed</a>
+    </div>
+  </main>
+</body>
+</html>

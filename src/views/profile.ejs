@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile - loop'in</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <%- include('partials/navbar') %>
+
+  <main
+    class="container"
+    data-logged-in="<%= user ? 'true' : 'false' %>"
+    data-user-id="<%= user ? user.id : '' %>"
+  >
+    <div class="card">
+      <div class="meta">
+        <div>
+          <h2 style="margin:0;">@<%= user.username %></h2>
+        </div>
+        <button type="button" id="delete-account-btn" class="btn btn-danger">
+          Delete Account
+        </button>
+      </div>
+    </div>
+
+    <h3 style="margin-bottom:0.75rem;">Your Posts</h3>
+
+    <% if (posts.length === 0) { %>
+      <div class="card">
+        <p class="subtitle" style="margin-bottom:0;">You haven't posted anything yet.</p>
+      </div>
+    <% } %>
+
+    <div id="user-posts">
+      <% posts.forEach(post => { %>
+        <div class="card post-card" data-id="<%= post.id %>">
+          <div class="meta" style="margin-bottom:0.5rem;">
+            <strong>@<%= user.username %></strong>
+            <span class="subtitle" style="margin:0;">
+              <%= new Date(post.created_at).toLocaleString() %>
+            </span>
+          </div>
+
+          <p class="post-content" id="post-content-<%= post.id %>"><%= post.content %></p>
+
+          <% if (post.image_url) { %>
+            <img src="<%= post.image_url %>" alt="Post image" class="post-image" />
+          <% } %>
+
+          <div class="meta">
+            <div style="display:flex; gap:0.5rem; align-items:center;">
+              <button
+                type="button"
+                class="btn btn-secondary like-btn <%= post.liked_by_me ? 'liked' : '' %>"
+                data-post-id="<%= post.id %>"
+                data-liked="<%= post.liked_by_me ? 'true' : 'false' %>"
+              >
+                ♥ <span class="like-count"><%= post.like_count ?? 0 %></span>
+              </button>
+
+              <button
+                type="button"
+                class="btn btn-secondary comments-toggle-btn"
+                data-post-id="<%= post.id %>"
+              >
+                Comments (<span class="comment-count"><%= post.comment_count ?? 0 %></span>)
+              </button>
+            </div>
+
+            <div style="display:flex; gap:0.4rem;">
+              <button
+                type="button"
+                class="btn btn-secondary edit-post-btn"
+                data-post-id="<%= post.id %>"
+                style="padding:0.25rem 0.6rem; font-size:0.8rem;"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                class="btn btn-danger delete-btn"
+                data-post-id="<%= post.id %>"
+                style="padding:0.25rem 0.6rem; font-size:0.8rem;"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+
+          <div class="comments-section" id="comments-<%= post.id %>" style="display:none; margin-top:0.75rem;">
+            <div class="comments-list"></div>
+
+            <form
+              class="comment-form"
+              data-post-id="<%= post.id %>"
+              style="margin-top:0.5rem; display:flex; gap:0.5rem;"
+            >
+              <input
+                type="text"
+                name="content"
+                placeholder="Write a comment..."
+                maxlength="300"
+                required
+                style="flex:1;"
+              />
+              <button type="submit" class="btn">Reply</button>
+            </form>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  </main>
+
+  <script>
+    const mainEl = document.querySelector('main');
+    const isLoggedIn = mainEl.dataset.loggedIn === 'true';
+    const currentUserId = mainEl.dataset.userId || null;
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = String(str ?? '');
+      return div.innerHTML;
+    }
+
+    function renderComment(comment, postId) {
+      const username = comment.author_username || comment.username || 'user';
+      const commentAuthorId = String(comment.author_id || comment.user_id || '');
+      const canDelete = isLoggedIn && currentUserId && commentAuthorId === String(currentUserId);
+
+      const deleteBtnHtml = canDelete
+        ? `<button
+            type="button"
+            class="btn btn-secondary delete-comment-btn"
+            data-comment-id="${escapeHtml(comment.id)}"
+            data-post-id="${escapeHtml(postId || comment.post_id || '')}"
+            style="padding:0.15rem 0.45rem; font-size:0.75rem;"
+          >Delete</button>`
+        : '';
+
+      return `
+        <div class="meta comment-item" data-comment-id="${escapeHtml(comment.id)}" style="padding:0.4rem 0; border-top:1px solid var(--border); align-items:flex-start;">
+          <div>
+            <a href="/users/${encodeURIComponent(username)}" class="author-link"><strong>@${escapeHtml(username)}</strong></a>
+            <span>${escapeHtml(comment.content)}</span>
+          </div>
+          ${deleteBtnHtml}
+        </div>
+      `;
+    }
+
+    // Like / Unlike a post
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.like-btn');
+      if (!btn) return;
+
+      const postId = btn.dataset.postId;
+      const isLiked = btn.dataset.liked === 'true';
+      const method = isLiked ? 'DELETE' : 'POST';
+
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/posts/${postId}/like`, { method });
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'Failed to update like');
+          return;
+        }
+        btn.dataset.liked = String(data.liked);
+        btn.classList.toggle('liked', data.liked);
+        const countEl = btn.querySelector('.like-count');
+        if (countEl) countEl.textContent = data.likeCount;
+      } catch (err) {
+        console.error('Like error:', err);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Toggle & load comments
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.comments-toggle-btn');
+      if (!btn) return;
+
+      const postId = btn.dataset.postId;
+      const section = document.getElementById(`comments-${postId}`);
+      const list = section.querySelector('.comments-list');
+
+      if (section.style.display === 'block') {
+        section.style.display = 'none';
+        return;
+      }
+
+      section.style.display = 'block';
+      if (section.dataset.loaded === 'true') return;
+
+      list.innerHTML = '<p class="subtitle">Loading comments...</p>';
+      try {
+        const res = await fetch(`/posts/${postId}/comments`);
+        const data = await res.json();
+        if (!res.ok) {
+          list.innerHTML = `<p class="subtitle">${escapeHtml(data.error || 'Failed to load comments')}</p>`;
+          return;
+        }
+        const comments = Array.isArray(data) ? data : (data.comments || []);
+        list.innerHTML = comments.length
+          ? comments.map((c) => renderComment(c, postId)).join('')
+          : '<p class="subtitle">No comments yet.</p>';
+        section.dataset.loaded = 'true';
+      } catch (err) {
+        list.innerHTML = '<p class="subtitle">Network error loading comments.</p>';
+      }
+    });
+
+    // Submit a new comment
+    document.addEventListener('submit', async (e) => {
+      const form = e.target.closest('.comment-form');
+      if (!form) return;
+      e.preventDefault();
+
+      const postId = form.dataset.postId;
+      const input = form.querySelector('input[name="content"]');
+      const content = input.value.trim();
+      if (!content) return;
+
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/posts/${postId}/comments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content }),
+        });
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'Failed to post comment');
+          return;
+        }
+
+        const section = document.getElementById(`comments-${postId}`);
+        const list = section.querySelector('.comments-list');
+        if (list.textContent.trim() === 'No comments yet.') list.innerHTML = '';
+
+        list.insertAdjacentHTML('beforeend', renderComment(data.comment || data, postId));
+        input.value = '';
+
+        const countEl = document.querySelector(
+          `.comments-toggle-btn[data-post-id="${postId}"] .comment-count`
+        );
+        if (countEl) {
+          countEl.textContent = data.commentCount ?? (Number(countEl.textContent) + 1);
+        }
+      } catch (err) {
+        alert('Network error posting comment');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Delete a comment
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.delete-comment-btn');
+      if (!btn) return;
+      if (!confirm('Delete this comment?')) return;
+
+      const commentId = btn.dataset.commentId;
+      const postId = btn.dataset.postId;
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/comments/${commentId}`, { method: 'DELETE' });
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || 'Failed to delete comment');
+          return;
+        }
+        btn.closest('.comment-item')?.remove();
+
+        if (postId) {
+          const countEl = document.querySelector(
+            `.comments-toggle-btn[data-post-id="${postId}"] .comment-count`
+          );
+          if (countEl) {
+            countEl.textContent = Math.max(0, Number(countEl.textContent) - 1);
+          }
+        }
+      } catch (err) {
+        alert('Network error deleting comment');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Edit post
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.edit-post-btn');
+      if (!btn) return;
+
+      const postId = btn.dataset.postId;
+      const contentEl = document.getElementById(`post-content-${postId}`);
+      if (!contentEl) return;
+
+      const current = contentEl.textContent;
+      const updated = prompt('Edit your post:', current);
+      if (updated === null || !updated.trim() || updated.trim() === current.trim()) return;
+
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/posts/${postId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: updated.trim() }),
+        });
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || 'Failed to update post');
+          return;
+        }
+        contentEl.textContent = updated.trim();
+      } catch (err) {
+        alert('Network error updating post');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Delete individual post
+    document.getElementById('user-posts')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.delete-btn');
+      if (!btn) return;
+      if (!confirm('Delete this post?')) return;
+
+      const postId = btn.dataset.postId;
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(`/posts/${postId}`, { method: 'DELETE' });
+        if (res.ok) {
+          btn.closest('.post-card').remove();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || 'Failed to delete post');
+          btn.disabled = false;
+        }
+      } catch (err) {
+        alert('Network error while deleting post');
+        btn.disabled = false;
+      }
+    });
+
+    // Delete entire account
+    document.getElementById('delete-account-btn')?.addEventListener('click', async () => {
+      const confirmed = confirm(
+        'Are you sure you want to delete your account? This will permanently delete all your posts, comments, likes, and follows.'
+      );
+      if (!confirmed) return;
+
+      const btn = document.getElementById('delete-account-btn');
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/auth/me', { method: 'DELETE' });
+        if (res.ok) {
+          window.location.href = '/register';
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || 'Failed to delete account');
+          btn.disabled = false;
+        }
+      } catch (err) {
+        alert('Network error while deleting account');
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

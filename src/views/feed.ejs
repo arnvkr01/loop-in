@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feed - Loopin</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <%- include('partials/navbar') %>
+
+  <main
+    class="container"
+    data-logged-in="<%= user ? 'true' : 'false' %>"
+    data-user-id="<%= user ? user.id : '' %>"
+    data-tab="<%= typeof activeTab !== 'undefined' ? activeTab : 'all' %>"
+  >
+    <% if (user) { %>
+      <form id="post-form" class="card" enctype="multipart/form-data">
+        <textarea
+          name="content"
+          placeholder="What's on your mind?"
+          maxlength="500"
+          required
+        ></textarea>
+        <div class="meta">
+          <input
+            type="file"
+            name="image"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            style="width:auto; font-size:0.85rem;"
+          />
+          <button type="submit" class="btn">Post</button>
+        </div>
+      </form>
+    <% } else { %>
+      <div class="card">
+        <p class="subtitle" style="margin-bottom:0;">
+          <a href="/login">Log in</a> or <a href="/register">sign up</a> to post, like, comment, and follow people.
+        </p>
+      </div>
+    <% } %>
+
+    <!-- Feed Tabs -->
+    <div style="display:flex; gap:0.5rem; margin-bottom:1rem;">
+      <a
+        href="/feed"
+        class="btn <%= (typeof activeTab === 'undefined' || activeTab === 'all') ? '' : 'btn-secondary' %>"
+      >
+        All Posts
+      </a>
+      <a
+        href="/feed?tab=following"
+        class="btn <%= (typeof activeTab !== 'undefined' && activeTab === 'following') ? '' : 'btn-secondary' %>"
+      >
+        Following
+      </a>
+    </div>
+
+    <div id="feed">
+      <% if (posts.length === 0) { %>
+        <div class="card" id="empty-feed-msg">
+          <p class="subtitle" style="margin-bottom:0;">
+            <% if (typeof activeTab !== 'undefined' && activeTab === 'following') { %>
+              No posts from people you follow yet. Check out <a href="/feed">All Posts</a> to find people to follow.
+            <% } else { %>
+              No posts yet. Be the first to post!
+            <% } %>
+          </p>
+        </div>
+      <% } %>
+
+      <% posts.forEach(post => { %>
+        <div class="card post-card" data-id="<%= post.id %>">
+          <div class="meta" style="margin-bottom:0.5rem;">
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+              <a href="/users/<%= post.author_username %>" class="author-link">
+                <strong>@<%= post.author_username %></strong>
+              </a>
+              <% if (user && user.id !== post.author_id) { %>
+                <button
+                  type="button"
+                  class="btn <%= post.is_following ? 'btn-secondary' : '' %> follow-btn"
+                  data-user-id="<%= post.author_id %>"
+                  data-following="<%= post.is_following ? 'true' : 'false' %>"
+                  style="padding:0.2rem 0.55rem; font-size:0.8rem;"
+                >
+                  <%= post.is_following ? 'Following' : 'Follow' %>
+                </button>
+              <% } %>
+            </div>
+            <span class="subtitle" style="margin:0;">
+              <%= new Date(post.created_at).toLocaleString() %>
+            </span>
+          </div>
+
+          <p class="post-content" id="post-content-<%= post.id %>"><%= post.content %></p>
+
+          <% if (post.image_url) { %>
+            <img src="<%= post.image_url %>" alt="Post image" class="post-image" />
+          <% } %>
+
+          <div class="meta">
+            <div style="display:flex; gap:0.5rem; align-items:center;">
+              <button
+                type="button"
+                class="btn btn-secondary like-btn <%= post.liked_by_me ? 'liked' : '' %>"
+                data-post-id="<%= post.id %>"
+                data-liked="<%= post.liked_by_me ? 'true' : 'false' %>"
+              >
+                ♥ <span class="like-count"><%= post.like_count %></span>
+              </button>
+
+              <button
+                type="button"
+                class="btn btn-secondary comments-toggle-btn"
+                data-post-id="<%= post.id %>"
+              >
+                Comments (<span class="comment-count"><%= post.comment_count %></span>)
+              </button>
+            </div>
+
+            <% if (user && String(user.id) === String(post.author_id)) { %>
+              <div style="display:flex; gap:0.4rem;">
+                <button
+                  type="button"
+                  class="btn btn-secondary edit-post-btn"
+                  data-post-id="<%= post.id %>"
+                  style="padding:0.25rem 0.6rem; font-size:0.8rem;"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-secondary delete-post-btn"
+                  data-post-id="<%= post.id %>"
+                  style="padding:0.25rem 0.6rem; font-size:0.8rem;"
+                >
+                  Delete
+                </button>
+              </div>
+            <% } %>
+          </div>
+
+          <div class="comments-section" id="comments-<%= post.id %>" style="display:none; margin-top:0.75rem;">
+            <div class="comments-list"></div>
+
+            <% if (user) { %>
+              <form
+                class="comment-form"
+                data-post-id="<%= post.id %>"
+                style="margin-top:0.5rem; display:flex; gap:0.5rem;"
+              >
+                <input
+                  type="text"
+                  name="content"
+                  placeholder="Write a comment..."
+                  maxlength="300"
+                  required
+                  style="flex:1;"
+                />
+                <button type="submit" class="btn">Reply</button>
+              </form>
+            <% } %>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+
+    <% if (typeof nextCursor !== 'undefined' && nextCursor) { %>
+      <div style="text-align:center; margin:1rem 0;">
+        <button type="button" id="load-more-btn" class="btn btn-secondary" data-cursor="<%= nextCursor %>">
+          Load More
+        </button>
+      </div>
+    <% } %>
+  </main>
+
+  <script>
+    const mainEl = document.querySelector('main');
+    const isLoggedIn = mainEl.dataset.loggedIn === 'true';
+    const currentUserId = mainEl.dataset.userId || null;
+    const activeTab = mainEl.dataset.tab || 'all';
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = String(str ?? '');
+      return div.innerHTML;
+    }
+
+    function renderComment(comment, postId) {
+      const username = comment.author_username || comment.username || 'user';
+      const commentAuthorId = String(comment.author_id || comment.user_id || '');
+      const canDelete = isLoggedIn && currentUserId && commentAuthorId === String(currentUserId);
+
+      const deleteBtnHtml = canDelete
+        ? `<button
+            type="button"
+            class="btn btn-secondary delete-comment-btn"
+            data-comment-id="${escapeHtml(comment.id)}"
+            data-post-id="${escapeHtml(postId || comment.post_id || '')}"
+            style="padding:0.15rem 0.45rem; font-size:0.75rem;"
+          >Delete</button>`
+        : '';
+
+      return `
+        <div class="meta comment-item" data-comment-id="${escapeHtml(comment.id)}" style="padding:0.4rem 0; border-top:1px solid var(--border); align-items:flex-start;">
+          <div>
+            <a href="/users/${encodeURIComponent(username)}" class="author-link"><strong>@${escapeHtml(username)}</strong></a>
+            <span>${escapeHtml(comment.content)}</span>
+          </div>
+          ${deleteBtnHtml}
+        </div>
+      `;
+    }
+
+    function renderPost(post) {
+      const authorId = post.author_id || post.user_id || '';
+      const username = post.author_username || post.username || 'user';
+      const liked = Boolean(post.liked_by_me);
+      const isFollowing = Boolean(post.is_following ?? activeTab === 'following');
+      const likeCount = post.like_count ?? post.likeCount ?? 0;
+      const commentCount = post.comment_count ?? post.commentCount ?? 0;
+      const createdAt = post.created_at ? new Date(post.created_at).toLocaleString() : 'Just now';
+      const isOwner = isLoggedIn && currentUserId && String(authorId) === String(currentUserId);
+
+      const followBtnHtml =
+        isLoggedIn && authorId && String(authorId) !== String(currentUserId)
+          ? `
+            <button
+              type="button"
+              class="btn ${isFollowing ? 'btn-secondary' : ''} follow-btn"
+              data-user-id="${escapeHtml(authorId)}"
+              data-following="${isFollowing ? 'true' : 'false'}"
+              style="padding:0.2rem 0.55rem; font-size:0.8rem;"
+            >
+              ${isFollowing ? 'Following' : 'Follow'}
+            </button>
+          `
+          : '';
+
+      const imageHtml = post.image_url
+        ? `<img src="${escapeHtml(post.image_url)}" alt="Post image" class="post-image" />`
+        : '';
+
+      const ownerBtnsHtml = isOwner
+        ? `
+          <div style="display:flex; gap:0.4rem;">
+            <button type="button" class="btn btn-secondary edit-post-btn" data-post-id="${escapeHtml(post.id)}" style="padding:0.25rem 0.6rem; font-size:0.8rem;">Edit</button>
+            <button type="button" class="btn btn-secondary delete-post-btn" data-post-id="${escapeHtml(post.id)}" style="padding:0.25rem 0.6rem; font-size:0.8rem;">Delete</button>
+          </div>
+        `
+        : '';
+
+      const replyFormHtml = isLoggedIn
+        ? `
+          <form class="comment-form" data-post-id="${escapeHtml(post.id)}" style="margin-top:0.5rem; display:flex; gap:0.5rem;">
+            <input type="text" name="content" placeholder="Write a comment..." maxlength="300" required style="flex:1;" />
+            <button type="submit" class="btn">Reply</button>
+          </form>
+        `
+        : '';
+
+      return `
+        <div class="card post-card" data-id="${escapeHtml(post.id)}">
+          <div class="meta" style="margin-bottom:0.5rem;">
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+              <a href="/users/${encodeURIComponent(username)}" class="author-link">
+                <strong>@${escapeHtml(username)}</strong>
+              </a>
+              ${followBtnHtml}
+            </div>
+            <span class="subtitle" style="margin:0;">${escapeHtml(createdAt)}</span>
+          </div>
+          <p class="post-content" id="post-content-${escapeHtml(post.id)}">${escapeHtml(post.content)}</p>
+          ${imageHtml}
+          <div class="meta">
+            <div style="display:flex; gap:0.5rem; align-items:center;">
+              <button
+                type="button"
+                class="btn btn-secondary like-btn ${liked ? 'liked' : ''}"
+                data-post-id="${escapeHtml(post.id)}"
+                data-liked="${liked ? 'true' : 'false'}"
+              >
+                ♥ <span class="like-count">${escapeHtml(likeCount)}</span>
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary comments-toggle-btn"
+                data-post-id="${escapeHtml(post.id)}"
+              >
+                Comments (<span class="comment-count">${escapeHtml(commentCount)}</span>)
+              </button>
+            </div>
+            ${ownerBtnsHtml}
+          </div>
+          <div class="comments-section" id="comments-${escapeHtml(post.id)}" style="display:none; margin-top:0.75rem;">
+            <div class="comments-list"></div>
+            ${replyFormHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    // Create a new post (supports optional image upload)
+    document.getElementById('post-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const textarea = form.querySelector('textarea[name="content"]');
+      const fileInput = form.querySelector('input[name="image"]');
+      const content = textarea.value.trim();
+      if (!content) return;
+
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+
+      try {
+        const formData = new FormData();
+        formData.append('content', content);
+        if (fileInput?.files?.[0]) {
+          formData.append('image', fileInput.files[0]);
+        }
+
+        const res = await fetch('/posts', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || 'Failed to create post');
+          return;
+        }
+
+        document.getElementById('empty-feed-msg')?.remove();
+        const post = data.post || data;
+        document.getElementById('feed').insertAdjacentHTML('afterbegin', renderPost(post));
+        form.reset();
+        textarea.style.height = '';
+      } catch (err) {
+        alert('Network error while creating post');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Edit post
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.edit-post-btn');
+      if (!btn) return;
+
+      const postId = btn.dataset.postId;
+      const contentEl = document.getElementById(`post-content-${postId}`);
+      if (!contentEl) return;
+
+      const current = contentEl.textContent;
+      const updated = prompt('Edit your post:', current);
+      if (updated === null || !updated.trim() || updated.trim() === current.trim()) return;
+
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/posts/${postId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: updated.trim() }),
+        });
+
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || 'Failed to update post');
+          return;
+        }
+
+        contentEl.textContent = updated.trim();
+      } catch (err) {
+        alert('Network error updating post');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Delete post
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.delete-post-btn');
+      if (!btn) return;
+      if (!confirm('Delete this post?')) return;
+
+      const postId = btn.dataset.postId;
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(`/posts/${postId}`, { method: 'DELETE' });
+
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || 'Failed to delete post');
+          return;
+        }
+
+        btn.closest('.post-card')?.remove();
+      } catch (err) {
+        alert('Network error deleting post');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Follow / Unfollow a user (syncs all buttons for that author on the page)
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.follow-btn');
+      if (!btn) return;
+
+      const targetUserId = btn.dataset.userId;
+      const isFollowing = btn.dataset.following === 'true';
+      const method = isFollowing ? 'DELETE' : 'POST';
+
+      const matchingButtons = document.querySelectorAll(
+        `.follow-btn[data-user-id="${targetUserId}"]`
+      );
+      matchingButtons.forEach((b) => { b.disabled = true; });
+
+      try {
+        const res = await fetch(`/users/${targetUserId}/follow`, { method });
+
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || 'Failed to update follow status');
+          return;
+        }
+
+        const nowFollowing = typeof data.following === 'boolean' ? data.following : !isFollowing;
+        matchingButtons.forEach((b) => {
+          b.dataset.following = String(nowFollowing);
+          b.textContent = nowFollowing ? 'Following' : 'Follow';
+          b.classList.toggle('btn-secondary', nowFollowing);
+        });
+      } catch (err) {
+        console.error('Follow error:', err);
+      } finally {
+        matchingButtons.forEach((b) => { b.disabled = false; });
+      }
+    });
+
+    // Like / Unlike a post
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.like-btn');
+      if (!btn) return;
+
+      const postId = btn.dataset.postId;
+      const isLiked = btn.dataset.liked === 'true';
+      const method = isLiked ? 'DELETE' : 'POST';
+
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(`/posts/${postId}/like`, { method });
+
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'Failed to update like');
+          return;
+        }
+
+        btn.dataset.liked = String(data.liked);
+        btn.classList.toggle('liked', data.liked);
+
+        const countEl = btn.querySelector('.like-count');
+        if (countEl) {
+          countEl.textContent = data.likeCount;
+        }
+      } catch (err) {
+        console.error('Like error:', err);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Toggle & load comments
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.comments-toggle-btn');
+      if (!btn) return;
+
+      const postId = btn.dataset.postId;
+      const section = document.getElementById(`comments-${postId}`);
+      const list = section.querySelector('.comments-list');
+
+      if (section.style.display === 'block') {
+        section.style.display = 'none';
+        return;
+      }
+
+      section.style.display = 'block';
+      if (section.dataset.loaded === 'true') return;
+
+      list.innerHTML = '<p class="subtitle">Loading comments...</p>';
+      try {
+        const res = await fetch(`/posts/${postId}/comments`);
+        const data = await res.json();
+
+        if (!res.ok) {
+          list.innerHTML = `<p class="subtitle">${escapeHtml(data.error || 'Failed to load comments')}</p>`;
+          return;
+        }
+
+        const comments = Array.isArray(data) ? data : (data.comments || []);
+        list.innerHTML = comments.length
+          ? comments.map((c) => renderComment(c, postId)).join('')
+          : '<p class="subtitle">No comments yet.</p>';
+
+        section.dataset.loaded = 'true';
+      } catch (err) {
+        list.innerHTML = '<p class="subtitle">Network error loading comments.</p>';
+      }
+    });
+
+    // Submit a new comment
+    document.addEventListener('submit', async (e) => {
+      const form = e.target.closest('.comment-form');
+      if (!form) return;
+      e.preventDefault();
+
+      const postId = form.dataset.postId;
+      const input = form.querySelector('input[name="content"]');
+      const content = input.value.trim();
+      if (!content) return;
+
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(`/posts/${postId}/comments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content }),
+        });
+
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'Failed to post comment');
+          return;
+        }
+
+        const section = document.getElementById(`comments-${postId}`);
+        const list = section.querySelector('.comments-list');
+
+        if (list.textContent.trim() === 'No comments yet.') {
+          list.innerHTML = '';
+        }
+
+        const comment = data.comment || data;
+        list.insertAdjacentHTML('beforeend', renderComment(comment, postId));
+        input.value = '';
+
+        const countEl = document.querySelector(
+          `.comments-toggle-btn[data-post-id="${postId}"] .comment-count`
+        );
+        if (countEl) {
+          countEl.textContent = data.commentCount ?? (Number(countEl.textContent) + 1);
+        }
+      } catch (err) {
+        alert('Network error posting comment');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Delete a comment
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.delete-comment-btn');
+      if (!btn) return;
+      if (!confirm('Delete this comment?')) return;
+
+      const commentId = btn.dataset.commentId;
+      const postId = btn.dataset.postId;
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(`/comments/${commentId}`, { method: 'DELETE' });
+
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || 'Failed to delete comment');
+          return;
+        }
+
+        btn.closest('.comment-item')?.remove();
+
+        if (postId) {
+          const countEl = document.querySelector(
+            `.comments-toggle-btn[data-post-id="${postId}"] .comment-count`
+          );
+          if (countEl) {
+            countEl.textContent = Math.max(0, Number(countEl.textContent) - 1);
+          }
+        }
+      } catch (err) {
+        alert('Network error deleting comment');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Load more posts (keyset pagination)
+    document.getElementById('load-more-btn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const cursor = btn.dataset.cursor;
+      if (!cursor) return;
+
+      btn.disabled = true;
+      btn.textContent = 'Loading...';
+
+      const endpoint =
+        activeTab === 'following'
+          ? `/feed/following?cursor=${encodeURIComponent(cursor)}`
+          : `/posts?cursor=${encodeURIComponent(cursor)}`;
+
+      try {
+        const res = await fetch(endpoint);
+        const data = await res.json();
+
+        if (!res.ok) {
+          alert(data.error || 'Failed to load more posts');
+          btn.disabled = false;
+          btn.textContent = 'Load More';
+          return;
+        }
+
+        const posts = data.posts || data.items || [];
+        const feed = document.getElementById('feed');
+        feed.insertAdjacentHTML('beforeend', posts.map(renderPost).join(''));
+
+        if (data.nextCursor) {
+          btn.dataset.cursor = data.nextCursor;
+          btn.disabled = false;
+          btn.textContent = 'Load More';
+        } else {
+          btn.remove();
+        }
+      } catch (err) {
+        alert('Network error loading more posts');
+        btn.disabled = false;
+        btn.textContent = 'Load More';
+      }
+    });
+
+    // Auto-resize textarea
+    function autoResize(el) {
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    }
+
+    document.addEventListener('input', (e) => {
+      if (e.target.tagName === 'TEXTAREA') {
+        autoResize(e.target);
+      }
+    });
+
+    document.addEventListener('reset', (e) => {
+      e.target.querySelectorAll('textarea').forEach((ta) => {
+        setTimeout(() => {
+          ta.style.height = '';
+        }, 0);
+      });
+    });
+  </script>
+</body>
+</html>

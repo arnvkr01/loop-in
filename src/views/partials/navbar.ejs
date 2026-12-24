@@ -1,0 +1,41 @@
+<nav class="navbar">
+  <a href="/feed" class="nav-brand" aria-label="loop'in home">
+    <img src="/images/loopin-logo.png" alt="" class="nav-logo" />
+  </a>
+
+  <div class="nav-links">
+    <button id="theme-toggle" class="btn btn-secondary" type="button" aria-label="Toggle theme">
+      🌙
+    </button>
+    <a href="/feed" class="nav-link">Feed</a>
+    <% if (typeof user !== 'undefined' && user) { %>
+      <a href="/profile" class="nav-link">Profile</a>
+      <form action="/auth/logout" method="POST" class="nav-logout-form">
+        <button type="submit" class="btn btn-secondary">Logout</button>
+      </form>
+    <% } else { %>
+      <a href="/login" class="nav-link">Log in</a>
+      <a href="/register" class="btn">Sign up</a>
+    <% } %>
+  </div>
+</nav>
+
+<script>
+  (function () {
+    const saved = localStorage.getItem('theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const initial = saved || (prefersDark ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme', initial);
+
+    const btn = document.getElementById('theme-toggle');
+    if (btn) {
+      btn.textContent = initial === 'dark' ? '☀️' : '🌙';
+      btn.addEventListener('click', () => {
+        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        localStorage.setItem('theme', next);
+        btn.textContent = next === 'dark' ? '☀️' : '🌙';
+      });
+    }
+  })();
+</script>
