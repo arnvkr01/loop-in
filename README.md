@@ -36,8 +36,8 @@ A full-stack social web application built with **Node.js, Express, PostgreSQL, R
 
 ### 1. Clone and install
 ```bash
-git clone [https://github.com/arnvkr01/loopin.git](https://github.com/arnvkr01/loopin.git)
-cd loopin
+git clone [https://github.com/arnvkr01/loop-in.git](https://github.com/arnvkr01/loop-in.git)
+cd loop-in
 npm install
 ```
 
